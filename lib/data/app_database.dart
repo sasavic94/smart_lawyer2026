@@ -12,7 +12,6 @@ class AppDatabase {
   static Future<Database> get db async {
     if (_db != null) return _db!;
 
-    // على الديسك توب (Windows) لازم نستخدم مصنع SQLite بتاع FFI
     if (!Platform.isAndroid && !Platform.isIOS) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
@@ -21,7 +20,7 @@ class AppDatabase {
     final dir = await getApplicationDocumentsDirectory();
     _db = await openDatabase(
       p.join(dir.path, 'smart_lawyer.db'),
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE clients(
@@ -40,9 +39,36 @@ class AppDatabase {
         await db.execute('''
           CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)
         ''');
+        await _createCases(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createCases(db);
+        }
       },
     );
     return _db!;
+  }
+
+  static Future<void> _createCases(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS cases(
+        id TEXT PRIMARY KEY,
+        client_id TEXT NOT NULL,
+        case_number TEXT NOT NULL,
+        case_year TEXT,
+        case_type TEXT,
+        court TEXT,
+        degree TEXT,
+        opponent TEXT,
+        status TEXT,
+        filing_date TEXT,
+        notes TEXT,
+        updated_at INTEGER NOT NULL,
+        updated_by TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
   }
 
   /// معرف ثابت للجهاز، يتولد مرة واحدة ويفضل محفوظ
