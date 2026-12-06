@@ -21,7 +21,9 @@ jobs:
         run: choco install innosetup --no-progress -y
 
       - name: Create installer
-        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" smart_lawyer.iss'
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" smart_lawyer.iss
 
       - uses: actions/upload-artifact@v4
         with:
