@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -38,6 +40,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
   ClientRepository? repo;
   SyncEngine? engine;
   String deviceId = '';
+  String? error;
   List<Map<String, Object?>> clients = [];
 
   @override
@@ -47,12 +50,25 @@ class _ClientsScreenState extends State<ClientsScreen> {
   }
 
   Future<void> _init() async {
-    deviceId = await AppDatabase.deviceId();
-    final ext = await getExternalStorageDirectory();
-    final base = ext ?? await getApplicationDocumentsDirectory();
-    engine = SyncEngine(p.join(base.path, 'sync'));
-    repo = ClientRepository(engine!, deviceId);
-    await _reload();
+    try {
+      deviceId = await AppDatabase.deviceId();
+
+      // على Android بنستخدم المساحة الخارجية، وعلى الديسك توب مجلد المستندات
+      final Directory base;
+      if (Platform.isAndroid) {
+        base = await getExternalStorageDirectory() ??
+            await getApplicationDocumentsDirectory();
+      } else {
+        base = await getApplicationDocumentsDirectory();
+      }
+
+      engine = SyncEngine(p.join(base.path, 'sync'));
+      repo = ClientRepository(engine!, deviceId);
+      await _reload();
+    } catch (e) {
+      error = e.toString();
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _reload() async {
@@ -74,7 +90,8 @@ class _ClientsScreenState extends State<ClientsScreen> {
 
   Future<void> _openForm({Map<String, Object?>? client}) async {
     final name = TextEditingController(text: client?['name'] as String? ?? '');
-    final phone = TextEditingController(text: client?['phone'] as String? ?? '');
+    final phone =
+        TextEditingController(text: client?['phone'] as String? ?? '');
     final address =
         TextEditingController(text: client?['address'] as String? ?? '');
 
@@ -151,6 +168,43 @@ class _ClientsScreenState extends State<ClientsScreen> {
     }
   }
 
+  Widget _buildBody() {
+    if (repo == null) {
+      if (error != null) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: SelectableText(
+              'حدث خطأ أثناء التشغيل:\n$error',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        );
+      }
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (clients.isEmpty) {
+      return const Center(child: Text('لا يوجد عملاء بعد'));
+    }
+
+    return ListView.builder(
+      itemCount: clients.length,
+      itemBuilder: (ctx, i) {
+        final c = clients[i];
+        return ListTile(
+          title: Text(c['name'] as String),
+          subtitle: Text((c['phone'] as String?) ?? ''),
+          onTap: () => _openForm(client: c),
+          trailing: IconButton(
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () => _confirmDelete(c),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -160,7 +214,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
           IconButton(
             icon: const Icon(Icons.sync),
             tooltip: 'مزامنة',
-            onPressed: _sync,
+            onPressed: repo == null ? null : _sync,
           ),
         ],
       ),
@@ -168,25 +222,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
         onPressed: repo == null ? null : () => _openForm(),
         child: const Icon(Icons.person_add),
       ),
-      body: repo == null
-          ? const Center(child: CircularProgressIndicator())
-          : clients.isEmpty
-              ? const Center(child: Text('لا يوجد عملاء بعد'))
-              : ListView.builder(
-                  itemCount: clients.length,
-                  itemBuilder: (ctx, i) {
-                    final c = clients[i];
-                    return ListTile(
-                      title: Text(c['name'] as String),
-                      subtitle: Text((c['phone'] as String?) ?? ''),
-                      onTap: () => _openForm(client: c),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => _confirmDelete(c),
-                      ),
-                    );
-                  },
-                ),
+      body: _buildBody(),
     );
   }
 }
