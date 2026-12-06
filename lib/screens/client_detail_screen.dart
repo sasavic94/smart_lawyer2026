@@ -4,6 +4,7 @@ import '../data/app_database.dart';
 import '../data/case_repository.dart';
 import '../data/client_repository.dart';
 import '../sync/sync_engine.dart';
+import '../widgets/forms.dart';
 
 class ClientDetailScreen extends StatefulWidget {
   final Map<String, Object?> client;
@@ -22,9 +23,9 @@ class ClientDetailScreen extends StatefulWidget {
 }
 
 class _ClientDetailScreenState extends State<ClientDetailScreen> {
-  late final ClientRepository _clients =
+  late final ClientRepository _clientRepo =
       ClientRepository(widget.engine, widget.deviceId);
-  late final CaseRepository _cases =
+  late final CaseRepository _caseRepo =
       CaseRepository(widget.engine, widget.deviceId);
 
   late Map<String, Object?> _client = widget.client;
@@ -46,7 +47,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
       whereArgs: [_id],
       limit: 1,
     );
-    final cases = await _cases.listForClient(_id);
+    final cases = await _caseRepo.listForClient(_id);
     if (!mounted) return;
     setState(() {
       if (rows.isNotEmpty) _client = rows.first;
@@ -54,184 +55,68 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     });
   }
 
-  Widget _field(TextEditingController c, String label, {int maxLines = 1}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: TextField(
-        controller: c,
-        maxLines: maxLines,
-        decoration: InputDecoration(labelText: label),
-      ),
-    );
-  }
-
   Future<void> _editClient() async {
-    final name = TextEditingController(text: _client['name'] as String? ?? '');
-    final phone =
-        TextEditingController(text: _client['phone'] as String? ?? '');
-    final address =
-        TextEditingController(text: _client['address'] as String? ?? '');
-
-    final ok = await showDialog<bool>(
+    final r = await showDialog<Map<String, String>>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تعديل بيانات العميل'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _field(name, 'الاسم'),
-            _field(phone, 'رقم الهاتف'),
-            _field(address, 'العنوان'),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
+      builder: (_) => ClientFormDialog(client: _client),
     );
-
-    if (ok == true && name.text.trim().isNotEmpty) {
-      await _clients.save(
-        id: _id,
-        name: name.text.trim(),
-        phone: phone.text.trim(),
-        address: address.text.trim(),
-      );
-      await _reload();
-    }
-
-    name.dispose();
-    phone.dispose();
-    address.dispose();
+    if (r == null) return;
+    await _clientRepo.save(
+      id: _id,
+      name: r['name']!,
+      phone: r['phone'],
+      address: r['address'],
+    );
+    await _reload();
   }
 
-  Future<void> _openCaseForm({Map<String, Object?>? item}) async {
-    String t(String k) => item?[k] as String? ?? '';
-
-    final number = TextEditingController(text: t('case_number'));
-    final year = TextEditingController(text: t('case_year'));
-    final type = TextEditingController(text: t('case_type'));
-    final court = TextEditingController(text: t('court'));
-    final degree = TextEditingController(text: t('degree'));
-    final opponent = TextEditingController(text: t('opponent'));
-    final filing = TextEditingController(text: t('filing_date'));
-    final notes = TextEditingController(text: t('notes'));
-    String status = t('status').isEmpty ? 'مفتوحة' : t('status');
-
-    final ok = await showDialog<bool>(
+  Future<void> _openCase([Map<String, Object?>? item]) async {
+    final r = await showDialog<Map<String, String>>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: Text(item == null ? 'قضية جديدة' : 'تعديل القضية'),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _field(number, 'رقم القضية'),
-                  _field(year, 'السنة'),
-                  _field(type, 'نوع القضية'),
-                  _field(court, 'المحكمة'),
-                  _field(degree, 'درجة التقاضي'),
-                  _field(opponent, 'الخصم'),
-                  _field(filing, 'تاريخ الرفع (yyyy-mm-dd)'),
-                  DropdownButtonFormField<String>(
-                    value: status,
-                    decoration: const InputDecoration(labelText: 'الحالة'),
-                    items: const [
-                      DropdownMenuItem(value: 'مفتوحة', child: Text('مفتوحة')),
-                      DropdownMenuItem(value: 'مؤجلة', child: Text('مؤجلة')),
-                      DropdownMenuItem(value: 'مغلقة', child: Text('مغلقة')),
-                    ],
-                    onChanged: (v) => setD(() => status = v ?? status),
-                  ),
-                  const SizedBox(height: 8),
-                  _field(notes, 'ملاحظات', maxLines: 3),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حفظ'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => CaseFormDialog(item: item),
     );
-
-    if (ok == true && number.text.trim().isNotEmpty) {
-      await _cases.save(
-        id: item?['id'] as String?,
-        clientId: _id,
-        caseNumber: number.text.trim(),
-        caseYear: year.text.trim(),
-        caseType: type.text.trim(),
-        court: court.text.trim(),
-        degree: degree.text.trim(),
-        opponent: opponent.text.trim(),
-        status: status,
-        filingDate: filing.text.trim(),
-        notes: notes.text.trim(),
-      );
-      await _reload();
-    }
-
-    for (final c in [
-      number, year, type, court, degree, opponent, filing, notes
-    ]) {
-      c.dispose();
-    }
+    if (r == null) return;
+    await _caseRepo.save(
+      id: item?['id'] as String?,
+      clientId: _id,
+      values: r,
+    );
+    await _reload();
   }
 
   Future<void> _deleteCase(Map<String, Object?> item) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        content: Text('حذف القضية رقم ${item['case_number']}؟'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حذف'),
-          ),
-        ],
-      ),
+    final ok = await confirmDialog(
+      context,
+      'حذف القضية رقم ${item['case_number']}؟',
     );
-    if (ok == true) {
-      await _cases.delete(item['id'] as String);
-      await _reload();
-    }
+    if (!ok) return;
+    await _caseRepo.delete(item['id'] as String);
+    await _reload();
   }
 
-  Widget _caseTile(Map<String, Object?> item) {
+  Widget _caseCard(Map<String, Object?> item) {
     final year = (item['case_year'] as String?) ?? '';
-    final number = item['case_number'] as String;
-    final status = (item['status'] as String?) ?? '';
-    final type = (item['case_type'] as String?) ?? '';
-    final court = (item['court'] as String?) ?? '';
+    final details = [
+      item['case_type'],
+      item['court'],
+      item['degree'],
+      item['opponent'] != null && (item['opponent'] as String).isNotEmpty
+          ? 'الخصم: ${item['opponent']}'
+          : null,
+      item['filing_date'],
+    ]
+        .map((e) => (e ?? '').toString())
+        .where((s) => s.isNotEmpty)
+        .join(' - ');
 
     return Card(
       child: ListTile(
-        title: Text('قضية رقم $number${year.isEmpty ? '' : ' لسنة $year'}'),
-        subtitle: Text('$type - $court - $status'),
-        onTap: () => _openCaseForm(item: item),
+        leading: const Icon(Icons.gavel),
+        title: Text(
+          'قضية رقم ${item['case_number']}${year.isEmpty ? '' : ' لسنة $year'}',
+        ),
+        subtitle: Text('$details\nالحالة: ${item['status'] ?? ''}'),
+        onTap: () => _openCase(item),
         trailing: IconButton(
           icon: const Icon(Icons.delete_outline),
           onPressed: () => _deleteCase(item),
@@ -242,19 +127,20 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = _client;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_client['name'] as String? ?? ''),
+        title: Text(c['name'] as String? ?? ''),
         actions: [
           IconButton(
             icon: const Icon(Icons.edit),
-            tooltip: 'تعديل العميل',
+            tooltip: 'تعديل بيانات العميل',
             onPressed: _editClient,
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openCaseForm(),
+        onPressed: () => _openCase(),
         icon: const Icon(Icons.gavel),
         label: const Text('قضية جديدة'),
       ),
@@ -263,18 +149,20 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
         children: [
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('الهاتف: ${_client['phone'] ?? ''}'),
-                  const SizedBox(height: 4),
-                  Text('العنوان: ${_client['address'] ?? ''}'),
+                  Text('الاسم: ${c['name'] ?? ''}'),
+                  const SizedBox(height: 6),
+                  Text('الهاتف: ${c['phone'] ?? ''}'),
+                  const SizedBox(height: 6),
+                  Text('العنوان: ${c['address'] ?? ''}'),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           Text(
             'القضايا (${_caseList.length})',
             style: Theme.of(context).textTheme.titleMedium,
@@ -282,10 +170,10 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
           const SizedBox(height: 8),
           if (_caseList.isEmpty)
             const Padding(
-              padding: EdgeInsets.all(16),
+              padding: EdgeInsets.all(24),
               child: Center(child: Text('لا توجد قضايا لهذا العميل')),
             ),
-          ..._caseList.map(_caseTile),
+          for (final item in _caseList) _caseCard(item),
           const SizedBox(height: 80),
         ],
       ),

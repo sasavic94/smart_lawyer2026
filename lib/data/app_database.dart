@@ -33,12 +33,9 @@ class AppDatabase {
             deleted INTEGER NOT NULL DEFAULT 0
           )
         ''');
-        await db.execute('''
-          CREATE TABLE applied_ops(op_id TEXT PRIMARY KEY)
-        ''');
-        await db.execute('''
-          CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)
-        ''');
+        await db.execute('CREATE TABLE applied_ops(op_id TEXT PRIMARY KEY)');
+        await db.execute(
+            'CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
         await _createCases(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {

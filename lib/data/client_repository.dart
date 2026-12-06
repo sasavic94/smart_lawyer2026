@@ -21,8 +21,8 @@ class ClientRepository {
     required String name,
     String? phone,
     String? address,
-  }) async {
-    await _write(id ?? _uuid.v4(), {
+  }) {
+    return _write(id ?? _uuid.v4(), {
       'name': name,
       'phone': phone,
       'address': address,
@@ -30,7 +30,7 @@ class ClientRepository {
     });
   }
 
-  /// حذف ناعم: الصف يفضل موجود عشان المزامنة تعرف إنه اتحذف
+  /// حذف ناعم، الصف يفضل عشان المزامنة تعرف إنه اتحذف
   Future<void> delete(String id) async {
     final db = await AppDatabase.db;
     final rows = await db.query(

@@ -47,7 +47,7 @@ class SyncEngine {
         try {
           op = Op.fromJson(jsonDecode(line) as Map<String, dynamic>);
         } catch (_) {
-          continue; // سطر ناقص لسه بينتقل
+          continue;
         }
 
         final seen = await db.query(
