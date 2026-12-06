@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uuid/uuid.dart';
 
 class AppDatabase {
@@ -8,6 +11,13 @@ class AppDatabase {
 
   static Future<Database> get db async {
     if (_db != null) return _db!;
+
+    // على الديسك توب (Windows) لازم نستخدم مصنع SQLite بتاع FFI
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    }
+
     final dir = await getApplicationDocumentsDirectory();
     _db = await openDatabase(
       p.join(dir.path, 'smart_lawyer.db'),
