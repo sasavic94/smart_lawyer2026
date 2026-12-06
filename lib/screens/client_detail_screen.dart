@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../data/case_repository.dart';
 import '../data/client_repository.dart';
+import '../services/whatsapp.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/forms.dart';
+import 'case_detail_screen.dart';
 
 class ClientDetailScreen extends StatefulWidget {
   final Map<String, Object?> client;
@@ -55,6 +57,11 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     });
   }
 
+  void _snack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
   Future<void> _editClient() async {
     final r = await showDialog<Map<String, String>>(
       context: context,
@@ -70,17 +77,13 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     await _reload();
   }
 
-  Future<void> _openCase([Map<String, Object?>? item]) async {
+  Future<void> _addCase() async {
     final r = await showDialog<Map<String, String>>(
       context: context,
-      builder: (_) => CaseFormDialog(item: item),
+      builder: (_) => const CaseFormDialog(),
     );
     if (r == null) return;
-    await _caseRepo.save(
-      id: item?['id'] as String?,
-      clientId: _id,
-      values: r,
-    );
+    await _caseRepo.save(clientId: _id, values: r);
     await _reload();
   }
 
@@ -94,15 +97,27 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     await _reload();
   }
 
+  void _openCase(Map<String, Object?> item) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CaseDetailScreen(
+          caseRow: item,
+          clientName: (_client['name'] as String?) ?? '',
+          clientPhone: (_client['phone'] as String?) ?? '',
+          engine: widget.engine,
+          deviceId: widget.deviceId,
+        ),
+      ),
+    ).then((_) => _reload());
+  }
+
   Widget _caseCard(Map<String, Object?> item) {
     final year = (item['case_year'] as String?) ?? '';
     final details = [
       item['case_type'],
       item['court'],
       item['degree'],
-      item['opponent'] != null && (item['opponent'] as String).isNotEmpty
-          ? 'الخصم: ${item['opponent']}'
-          : null,
       item['filing_date'],
     ]
         .map((e) => (e ?? '').toString())
@@ -116,6 +131,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
           'قضية رقم ${item['case_number']}${year.isEmpty ? '' : ' لسنة $year'}',
         ),
         subtitle: Text('$details\nالحالة: ${item['status'] ?? ''}'),
+        isThreeLine: true,
         onTap: () => _openCase(item),
         trailing: IconButton(
           icon: const Icon(Icons.delete_outline),
@@ -128,10 +144,21 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final c = _client;
+    final phone = (c['phone'] as String?) ?? '';
     return Scaffold(
       appBar: AppBar(
         title: Text(c['name'] as String? ?? ''),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.chat),
+            tooltip: 'واتساب',
+            onPressed: phone.isEmpty
+                ? null
+                : () async {
+                    final ok = await openWhatsAppChat(phone);
+                    if (!ok) _snack('تعذر فتح واتساب');
+                  },
+          ),
           IconButton(
             icon: const Icon(Icons.edit),
             tooltip: 'تعديل بيانات العميل',
@@ -140,7 +167,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openCase(),
+        onPressed: _addCase,
         icon: const Icon(Icons.gavel),
         label: const Text('قضية جديدة'),
       ),
@@ -155,7 +182,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                 children: [
                   Text('الاسم: ${c['name'] ?? ''}'),
                   const SizedBox(height: 6),
-                  Text('الهاتف: ${c['phone'] ?? ''}'),
+                  Text('الهاتف: $phone'),
                   const SizedBox(height: 6),
                   Text('العنوان: ${c['address'] ?? ''}'),
                 ],

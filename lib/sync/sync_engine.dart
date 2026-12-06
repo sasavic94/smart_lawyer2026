@@ -8,7 +8,7 @@ import '../data/app_database.dart';
 import 'merge_rule.dart';
 import 'op.dart';
 
-const _allowedTables = {'clients', 'cases'};
+const _allowedTables = {'clients', 'cases', 'documents', 'reminders'};
 
 class SyncEngine {
   final String syncDir;

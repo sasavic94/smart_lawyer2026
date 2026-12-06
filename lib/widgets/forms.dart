@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../data/reminder_repository.dart';
+
 Widget appField(
   TextEditingController c,
   String label, {
@@ -48,7 +50,6 @@ Future<bool> confirmDialog(BuildContext context, String message) async {
   return ok == true;
 }
 
-/// نافذة إضافة/تعديل عميل، بترجع Map فيها name وphone وaddress
 class ClientFormDialog extends StatefulWidget {
   final Map<String, Object?>? client;
 
@@ -121,7 +122,6 @@ class _ClientFormDialogState extends State<ClientFormDialog> {
   }
 }
 
-/// نافذة إضافة/تعديل قضية، بترجع Map فيها كل حقول القضية
 class CaseFormDialog extends StatefulWidget {
   final Map<String, Object?>? item;
 
@@ -231,6 +231,207 @@ class _CaseFormDialogState extends State<CaseFormDialog> {
               ),
               const SizedBox(height: 10),
               appField(_c['notes']!, 'ملاحظات', maxLines: 3),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('حفظ')),
+      ],
+    );
+  }
+}
+
+/// بيانات المستند بعد اختيار الملف: الاسم والنوع
+class DocumentInfoDialog extends StatefulWidget {
+  final String defaultTitle;
+
+  const DocumentInfoDialog({super.key, required this.defaultTitle});
+
+  @override
+  State<DocumentInfoDialog> createState() => _DocumentInfoDialogState();
+}
+
+class _DocumentInfoDialogState extends State<DocumentInfoDialog> {
+  static const docTypes = [
+    'عقد',
+    'توكيل',
+    'مذكرة',
+    'حكم',
+    'إعلان',
+    'إيصال',
+    'أخرى',
+  ];
+
+  late final TextEditingController _title;
+  String _type = docTypes.first;
+
+  @override
+  void initState() {
+    super.initState();
+    _title = TextEditingController(text: widget.defaultTitle);
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('بيانات المستند'),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            appField(_title, 'اسم المستند'),
+            DropdownButtonFormField<String>(
+              value: _type,
+              decoration: const InputDecoration(
+                labelText: 'نوع المستند',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final t in docTypes)
+                  DropdownMenuItem(value: t, child: Text(t)),
+              ],
+              onChanged: (v) => setState(() => _type = v ?? _type),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, <String, String>{
+            'title': _title.text.trim().isEmpty
+                ? widget.defaultTitle
+                : _title.text.trim(),
+            'doc_type': _type,
+          }),
+          child: const Text('حفظ'),
+        ),
+      ],
+    );
+  }
+}
+
+/// تنبيه أو موعد جلسة: عنوان وتاريخ ووقت وملاحظات
+class ReminderFormDialog extends StatefulWidget {
+  final Map<String, Object?>? item;
+
+  const ReminderFormDialog({super.key, this.item});
+
+  @override
+  State<ReminderFormDialog> createState() => _ReminderFormDialogState();
+}
+
+class _ReminderFormDialogState extends State<ReminderFormDialog> {
+  late final TextEditingController _title;
+  late final TextEditingController _notes;
+  late DateTime _date;
+  late TimeOfDay _time;
+  String? _titleError;
+
+  @override
+  void initState() {
+    super.initState();
+    final item = widget.item;
+    final due = DateTime.tryParse((item?['due_at'] as String?) ?? '') ??
+        DateTime.now().add(const Duration(days: 1));
+    _date = DateTime(due.year, due.month, due.day);
+    _time = TimeOfDay(hour: due.hour, minute: due.minute);
+    _title = TextEditingController(text: item?['title'] as String? ?? '');
+    _notes = TextEditingController(text: item?['notes'] as String? ?? '');
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  String _two(int n) => n.toString().padLeft(2, '0');
+
+  Future<void> _pickDate() async {
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (d != null) setState(() => _date = d);
+  }
+
+  Future<void> _pickTime() async {
+    final t = await showTimePicker(context: context, initialTime: _time);
+    if (t != null) setState(() => _time = t);
+  }
+
+  void _save() {
+    if (_title.text.trim().isEmpty) {
+      setState(() => _titleError = 'العنوان مطلوب');
+      return;
+    }
+    final dt = DateTime(
+      _date.year,
+      _date.month,
+      _date.day,
+      _time.hour,
+      _time.minute,
+    );
+    Navigator.pop(context, <String, String>{
+      'title': _title.text.trim(),
+      'due_at': fmtDateTime(dt),
+      'notes': _notes.text.trim(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.item == null ? 'تنبيه جديد' : 'تعديل التنبيه'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              appField(_title, 'العنوان (مثال: جلسة مرافعة)',
+                  error: _titleError),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _pickDate,
+                      icon: const Icon(Icons.calendar_today),
+                      label: Text(
+                          '${_date.year}-${_two(_date.month)}-${_two(_date.day)}'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _pickTime,
+                      icon: const Icon(Icons.access_time),
+                      label: Text(_time.format(context)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              appField(_notes, 'ملاحظات', maxLines: 2),
             ],
           ),
         ),

@@ -6,8 +6,11 @@ import 'package:path_provider/path_provider.dart';
 
 import '../data/app_database.dart';
 import '../data/client_repository.dart';
+import '../data/reminder_repository.dart';
+import '../services/whatsapp.dart';
 import '../sync/sync_engine.dart';
 import '../widgets/forms.dart';
+import 'alerts_screen.dart';
 import 'client_detail_screen.dart';
 
 class ClientsScreen extends StatefulWidget {
@@ -23,6 +26,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
   String _deviceId = '';
   String? _error;
   String _query = '';
+  int _alertCount = 0;
   List<Map<String, Object?>> _clients = [];
 
   @override
@@ -50,7 +54,13 @@ class _ClientsScreenState extends State<ClientsScreen> {
   Future<void> _reload() async {
     if (_repo == null) return;
     final list = await _repo!.list();
-    if (mounted) setState(() => _clients = list);
+    final count = await ReminderRepository(_engine!, _deviceId).countDue();
+    if (mounted) {
+      setState(() {
+        _clients = list;
+        _alertCount = count;
+      });
+    }
   }
 
   List<Map<String, Object?>> get _visible {
@@ -61,6 +71,11 @@ class _ClientsScreenState extends State<ClientsScreen> {
       final phone = (c['phone'] as String?) ?? '';
       return name.contains(q) || phone.contains(q);
     }).toList();
+  }
+
+  void _snack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _addOrEdit([Map<String, Object?>? client]) async {
@@ -89,10 +104,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
     if (_engine == null) return;
     final n = await _engine!.pullAndApply(_deviceId);
     await _reload();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('تم تطبيق $n تعديل جديد')),
-    );
+    _snack('تم تطبيق $n تعديل جديد');
   }
 
   void _open(Map<String, Object?> c) {
@@ -108,6 +120,20 @@ class _ClientsScreenState extends State<ClientsScreen> {
     ).then((_) => _reload());
   }
 
+  void _openAlerts() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AlertsScreen(engine: _engine!, deviceId: _deviceId),
+      ),
+    ).then((_) => _reload());
+  }
+
+  Future<void> _whatsapp(Map<String, Object?> c) async {
+    final ok = await openWhatsAppChat((c['phone'] as String?) ?? '');
+    if (!ok) _snack('لا يوجد رقم صالح لهذا العميل');
+  }
+
   @override
   Widget build(BuildContext context) {
     final ready = _repo != null;
@@ -115,6 +141,15 @@ class _ClientsScreenState extends State<ClientsScreen> {
       appBar: AppBar(
         title: const Text('Smart Lawyer - العملاء'),
         actions: [
+          Badge.count(
+            count: _alertCount,
+            isLabelVisible: _alertCount > 0,
+            child: IconButton(
+              icon: const Icon(Icons.notifications),
+              tooltip: 'التنبيهات',
+              onPressed: ready ? _openAlerts : null,
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.sync),
             tooltip: 'مزامنة',
@@ -168,9 +203,11 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   itemCount: list.length,
                   itemBuilder: (_, i) {
                     final c = list[i];
+                    final hasPhone =
+                        ((c['phone'] as String?) ?? '').isNotEmpty;
                     return Card(
-                      margin:
-                          const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      margin: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 4),
                       child: ListTile(
                         leading: const CircleAvatar(child: Icon(Icons.person)),
                         title: Text(c['name'] as String),
@@ -181,6 +218,12 @@ class _ClientsScreenState extends State<ClientsScreen> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            IconButton(
+                              icon: const Icon(Icons.chat),
+                              tooltip: 'واتساب',
+                              onPressed:
+                                  hasPhone ? () => _whatsapp(c) : null,
+                            ),
                             IconButton(
                               icon: const Icon(Icons.edit),
                               onPressed: () => _addOrEdit(c),

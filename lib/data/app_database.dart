@@ -20,7 +20,7 @@ class AppDatabase {
     final dir = await getApplicationDocumentsDirectory();
     _db = await openDatabase(
       p.join(dir.path, 'smart_lawyer.db'),
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE clients(
@@ -37,10 +37,14 @@ class AppDatabase {
         await db.execute(
             'CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
         await _createCases(db);
+        await _createDocuments(db);
+        await _createReminders(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          await _createCases(db);
+        if (oldVersion < 2) await _createCases(db);
+        if (oldVersion < 3) {
+          await _createDocuments(db);
+          await _createReminders(db);
         }
       },
     );
@@ -61,6 +65,38 @@ class AppDatabase {
         status TEXT,
         filing_date TEXT,
         notes TEXT,
+        updated_at INTEGER NOT NULL,
+        updated_by TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+  }
+
+  static Future<void> _createDocuments(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS documents(
+        id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        doc_type TEXT,
+        file_name TEXT,
+        stored_name TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        updated_by TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+  }
+
+  static Future<void> _createReminders(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS reminders(
+        id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        due_at TEXT NOT NULL,
+        notes TEXT,
+        done INTEGER NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL,
         updated_by TEXT NOT NULL,
         deleted INTEGER NOT NULL DEFAULT 0
