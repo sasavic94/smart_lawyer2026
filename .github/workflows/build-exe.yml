@@ -1,0 +1,29 @@
+name: Build Windows installer
+
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - run: flutter config --enable-windows-desktop
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build windows --release
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Create installer
+        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" smart_lawyer.iss'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartLawyerSetup
+          path: output/SmartLawyerSetup.exe
